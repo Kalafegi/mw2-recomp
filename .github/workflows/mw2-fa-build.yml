@@ -1,0 +1,84 @@
+# Builds a debug APK of the MW2 Persian localization fork (com.mw2.recomp.fa)
+# on demand via workflow_dispatch, with debug signing (no secrets required)
+# so it can be installed beside the official com.mw2.recomp app for testing.
+#
+# Runtime-only split build (-DMW2_SPLIT=runtime): no game files are tracked,
+# fetched, or packaged. Checked before and after build.
+name: MW2 Persian Fork Debug APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-debug:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      MW2_LTO: "OFF"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Ensure no game files are tracked
+        run: python3 tools/check_no_game_files.py
+
+      - name: Fetch Vazirmatn fonts (OFL 1.1)
+        run: |
+          mkdir -p android/app/src/main/assets/fonts
+          curl -fsSL -o android/app/src/main/assets/fonts/Vazirmatn-Regular.ttf https://raw.githubusercontent.com/rastikerdar/vazirmatn/v33.003/fonts/ttf/Vazirmatn-Regular.ttf
+          curl -fsSL -o android/app/src/main/assets/fonts/Vazirmatn-Bold.ttf https://raw.githubusercontent.com/rastikerdar/vazirmatn/v33.003/fonts/ttf/Vazirmatn-Bold.ttf
+          ls -lh android/app/src/main/assets/fonts/
+
+      - name: Stamp build metadata
+        run: |
+          {
+            echo "MW2_VERSION_NAME=0.1.7-fa"
+            echo "MW2_BUILD_SHA=${GITHUB_SHA::7}"
+            echo "MW2_BUILD_STAMP=$(date -u +%Y-%m-%d)"
+          } >> "${GITHUB_ENV}"
+
+      - name: Install Android SDK, NDK, and CMake
+        run: |
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" \
+            "ndk;28.2.13676358" "cmake;3.22.1" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Fetch non-vendored dependencies
+        run: |
+          TURNIP_NDK=/tmp bash android/fetch_deps.sh
+
+      - name: Build MW2 TU0 debug APK (.fa)
+        working-directory: android
+        run: |
+          echo "sdk.dir=${ANDROID_HOME}" > local.properties
+          ./gradlew --no-daemon :app:assembleMw2Tu0Debug -PappSuffix=.fa
+          apk="$(ls app/build/outputs/apk/mw2Tu0/debug/*.apk | head -n 1)"
+          if [ ! -f "${apk}" ]; then
+            echo "No debug APK found under app/build/outputs/apk/mw2Tu0/debug/" >&2
+            exit 1
+          fi
+          cp "${apk}" "${RUNNER_TEMP}/mw2-fa-debug.apk"
+          ls -lh "${RUNNER_TEMP}/mw2-fa-debug.apk"
+
+      - name: Refuse an APK with recompiled code or game files in it
+        run: python3 tools/check_runtime_apk.py "${RUNNER_TEMP}/mw2-fa-debug.apk"
+
+      - name: Upload debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mw2-fa-debug
+          path: ${{ runner.temp }}/mw2-fa-debug.apk
+          if-no-files-found: error
