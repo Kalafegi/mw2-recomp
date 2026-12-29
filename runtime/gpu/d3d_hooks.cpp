@@ -12,6 +12,7 @@
 #include "../env.h"
 #include "../frame_rate.h"
 #include "../live_options.h"
+#include "../persian_text.h"
 #include "../weapon_timing.h"
 #include "../guest.h"
 #include "../log.h"
@@ -301,6 +302,7 @@ GUEST_HOOK(T_D3D_Present)
     live::DetailAtPresent();
     DepthOfField();
     weapon_timing::Frame();
+    persian::CommitFrame();
     GUEST_ORIG(T_D3D_Present)(ctx, base);
     HoldToLimit();
     pacing::Note(pacing::kPresentEnd);

@@ -223,6 +223,11 @@ class Prefs(context: Context) {
         get() = store.getBoolean(KEY_ACHIEVEMENT_SOUND, true)
         set(value) = store.edit().putBoolean(KEY_ACHIEVEMENT_SOUND, value).apply()
 
+    /** Whether the Persian localization overlay is enabled (default true in .fa fork). */
+    var persianEnabled: Boolean
+        get() = store.getBoolean(KEY_PERSIAN_ENABLED, true)
+        set(value) = store.edit().putBoolean(KEY_PERSIAN_ENABLED, value).apply()
+
     /**
      * Stretch the picture to fill the whole screen (no black bars).
      * The surface is made 16:9 and the display scales it up.
@@ -1410,6 +1415,7 @@ class Prefs(context: Context) {
         private const val KEY_SAMPLE_COUNTS = "sampleCounts"
         private const val KEY_ACHIEVEMENT_POPUPS = "achievementPopups"
         private const val KEY_ACHIEVEMENT_SOUND = "achievementSound"
+        private const val KEY_PERSIAN_ENABLED = "persianEnabled"
         private const val KEY_FILL_SCREEN = "fillScreen"
         private const val KEY_PICTURE_SHAPE = "pictureShape"
         private const val KEY_60HZ = "prefer60Hz"

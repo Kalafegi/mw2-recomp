@@ -141,6 +141,7 @@ class GameActivity : PadActivity(), NativeListener {
 
     private lateinit var prefs: Prefs
     private lateinit var surfaceView: SurfaceView
+    private lateinit var persianOverlay: PersianOverlayView
     private lateinit var overlay: TouchOverlayView
     private lateinit var root: FrameLayout
     private lateinit var hudContainer: FrameLayout
@@ -187,6 +188,24 @@ class GameActivity : PadActivity(), NativeListener {
 
     private val statsValues = FloatArray(BootCompile.STATS_VALUES)
     private var started = false
+    private var lastPersianGeneration = -1L
+    private val persianTick = object : Runnable {
+        override fun run() {
+            if (!started || !seen) return
+            if (prefs.persianEnabled) {
+                try {
+                    val gen = NativeBridge.nativePersianGeneration()
+                    if (gen != lastPersianGeneration) {
+                        lastPersianGeneration = gen
+                        persianOverlay.updateSnapshot(NativeBridge.nativePersianSnapshot())
+                    }
+                } catch (_: Throwable) {
+                    // Never let an overlay poll failure interrupt gameplay.
+                }
+            }
+            handler.postDelayed(this, PERSIAN_TICK_MS)
+        }
+    }
 
     /**
      * The watch for a black screen (statsTick): when the run started or was
@@ -1106,6 +1125,7 @@ class GameActivity : PadActivity(), NativeListener {
         }
 
         applyOptions()
+        initPersianOverlay()
         applyDriver()
         noteRunDriver()
 
@@ -1228,6 +1248,16 @@ class GameActivity : PadActivity(), NativeListener {
         })
         root.addView(
             surfaceView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+        )
+
+        persianOverlay = PersianOverlayView(this)
+        persianOverlay.enabledOverlay = prefs.persianEnabled
+        persianOverlay.visibility = if (prefs.persianEnabled) View.VISIBLE else View.GONE
+        root.addView(
+            persianOverlay,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
             )
@@ -1599,6 +1629,38 @@ class GameActivity : PadActivity(), NativeListener {
     }
 
     // ---- what the runtime is told before it starts -----------------------------
+
+    /**
+     * Loads the Persian localization dictionary into the native runtime before
+     * nativeStart. Checks user-editable `<externalFilesDir>/fa/dict.tsv` first,
+     * falling back to bundled `assets/fa/dict.tsv`. Never blocks startup on error.
+     */
+    private fun initPersianOverlay() {
+        val enabled = prefs.persianEnabled
+        persianOverlay.enabledOverlay = enabled
+        persianOverlay.visibility = if (enabled) View.VISIBLE else View.GONE
+        try {
+            NativeBridge.nativePersianSetEnabled(enabled)
+            val extBase = getExternalFilesDir(null) ?: filesDir
+            val overrideFile = File(File(extBase, "fa"), "dict.tsv")
+            val dictFile = if (overrideFile.isFile && overrideFile.length() > 0L) {
+                overrideFile
+            } else {
+                val bundled = File(File(filesDir, "fa"), "dict.tsv")
+                bundled.parentFile?.mkdirs()
+                assets.open("fa/dict.tsv").use { input ->
+                    bundled.outputStream().use { output -> input.copyTo(output) }
+                }
+                bundled
+            }
+            if (dictFile.isFile) {
+                val loaded = NativeBridge.nativePersianLoadDict(dictFile.absolutePath)
+                NativeBridge.nativeLog(false, "persian: loaded $loaded dictionary entries from ${dictFile.absolutePath}")
+            }
+        } catch (t: Throwable) {
+            android.util.Log.w("MW2", "persian: dictionary init failed; continuing without overlay", t)
+        }
+    }
 
     private fun applyOptions() {
         // Everything here is one of the runtime's own switches
@@ -2941,6 +3003,8 @@ class GameActivity : PadActivity(), NativeListener {
         handler.post(statsTick)
         handler.removeCallbacks(socialTick)
         if (socialPages != null) handler.post(socialTick)
+        handler.removeCallbacks(persianTick)
+        if (prefs.persianEnabled) handler.post(persianTick)
     }
 
     /** Nobody sees the game: nothing is presented, and the pad lets go. */
@@ -2956,6 +3020,7 @@ class GameActivity : PadActivity(), NativeListener {
         try { vibrator?.cancel() } catch (_: Throwable) {}
         handler.removeCallbacks(statsTick)
         handler.removeCallbacks(socialTick)
+        handler.removeCallbacks(persianTick)
     }
 
     /**
@@ -3164,6 +3229,9 @@ class GameActivity : PadActivity(), NativeListener {
 
         /** How often the menu's friends page and the news are looked at. */
         private const val SOCIAL_TICK_MS = 1_000L
+
+        /** How often PersianOverlayView checks NativeBridge.nativePersianGeneration(). */
+        private const val PERSIAN_TICK_MS = 33L
 
         /** The run's last connection to the friends server, which the next one waits for; it may be an earlier activity's. */
         private var lastSocial: SocialClient? = null

@@ -13,6 +13,7 @@
 #include "../../guide.h"
 #include "../../signin.h"
 #include "../../render_size.h"
+#include "../../persian_text.h"
 #include "../../toast.h"
 #include "backdrop.h"
 #include "sharpen.h"
@@ -1490,6 +1491,7 @@ namespace
             Letterbox(shown.width, shown.height, blit.dstOffsets[0], blit.dstOffsets[1]);
             frameFrom = blit.dstOffsets[0];
             frameTo = blit.dstOffsets[1];
+            persian::SetLetterbox(frameFrom.x, frameFrom.y, frameTo.x, frameTo.y, g.extent.width, g.extent.height);
 #ifdef _WIN32
             {
                 // Where a menu's pointer is on the frame (TakeMouse).

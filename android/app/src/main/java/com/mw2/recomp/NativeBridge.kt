@@ -367,6 +367,20 @@ object NativeBridge {
      */
     external fun nativeShowToast(pixels: IntArray, width: Int, height: Int)
 
+    // ---- Persian localization overlay (runtime/persian_text.h) -------------
+
+    /** Loads a UTF-8 TSV dictionary (english<TAB>persian). Returns number of entries loaded. */
+    external fun nativePersianLoadDict(path: String): Int
+
+    /** Enables or disables native Persian translation capture and snapshot output. */
+    external fun nativePersianSetEnabled(enabled: Boolean)
+
+    /** Monotonic snapshot generation counter; unchanged means nothing needs redrawing. */
+    external fun nativePersianGeneration(): Long
+
+    /** Binary snapshot decoded by PersianOverlayView.updateSnapshot. */
+    external fun nativePersianSnapshot(): ByteArray
+
     // ---- the button bits the guest expects ----------------------------------
     // XINPUT_GAMEPAD_*, as runtime/kernel/input.cpp reads them.
     const val UP = 0x0001

@@ -30,6 +30,7 @@
 #include "../away.h"
 #include "../console.h"
 #include "../achievements.h"
+#include "../persian_text.h"
 #include "../toast.h"
 #include "../adaptive.h"
 #include "../frame_rate.h"
@@ -1128,6 +1129,36 @@ MW2_NATIVE(void, nativeShowToast)(JNIEnv* env, jobject, jintArray pixels, jint w
     picture.pixels.resize(size_t(width) * size_t(height) * 4);
     env->GetIntArrayRegion(pixels, 0, jsize(width) * jsize(height), reinterpret_cast<jint*>(picture.pixels.data()));
     toast::Show(std::move(picture));
+}
+
+// ---- Persian localization overlay (runtime/persian_text.h) ------------------
+
+MW2_NATIVE(jint, nativePersianLoadDict)(JNIEnv* env, jobject, jstring path)
+{
+    return jint(persian::LoadDict(ToString(env, path)));
+}
+
+MW2_NATIVE(void, nativePersianSetEnabled)(JNIEnv*, jobject, jboolean enabled)
+{
+    persian::SetEnabled(enabled == JNI_TRUE);
+}
+
+MW2_NATIVE(jlong, nativePersianGeneration)(JNIEnv*, jobject)
+{
+    return jlong(persian::Generation());
+}
+
+MW2_NATIVE(jbyteArray, nativePersianSnapshot)(JNIEnv* env, jobject)
+{
+    std::vector<uint8_t> bytes;
+    persian::SerializeSnapshot(bytes);
+    jbyteArray out = env->NewByteArray(jsize(bytes.size()));
+    if (out && !bytes.empty())
+    {
+        env->SetByteArrayRegion(out, 0, jsize(bytes.size()),
+                                reinterpret_cast<const jbyte*>(bytes.data()));
+    }
+    return out;
 }
 
 // ---- the layer's own state ---------------------------------------------------
